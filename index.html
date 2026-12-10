@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Mô phỏng thanh lý · Isolated và Cross</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b111c;color:#eaf1fb;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:38px 20px 48px}
+h1,h2,p{margin:0} h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.12;letter-spacing:-.045em}
+h2{font-size:1.12rem}.intro,small,.muted{color:#a8b7cd}.intro{margin:12px 0 26px}
+.layout{display:grid;grid-template-columns:310px minmax(0,1fr);gap:16px}
+.panel,.card{background:#131e2e;border:1px solid #293950;border-radius:16px;padding:18px;min-width:0}
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+label{display:block;font-size:.86rem;color:#c6d4e7}
+input,select,button{font:inherit}input:not([type=range]),select,button{width:100%;color:#eaf1fb;background:#0c1523;border:1px solid #415576;border-radius:8px;padding:7px 9px}
+input[type=range]{width:100%;accent-color:#80aaff}button{cursor:pointer}button:hover{background:#243955}
+:focus-visible{outline:2px solid #65ead0;outline-offset:3px}
+.presets,.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}.presets{margin-top:12px}.presets button{font-size:.85rem}
+.results{display:grid;gap:12px;align-content:start}.card{border-top:3px solid var(--accent)}
+.iso{--accent:#ffca80}.cross{--accent:#65ead0}.card h2{color:var(--accent)}
+.price{display:block;font-size:clamp(1.12rem,3vw,1.7rem);font-weight:720;overflow-wrap:anywhere}
+.status{font-size:.85rem;margin:6px 0}.danger{color:#ffa2a2}.clear{color:#91eac8}.card p:last-child{font-size:.84rem}
+.mark{display:grid;grid-template-columns:1fr minmax(100px,150px);gap:10px;align-items:end}
+.chart{margin:14px 0 8px;height:104px;position:relative}
+.rail{height:4px;border-radius:4px;background:#425674;position:absolute;top:51px;width:100%}
+.pin{position:absolute;top:-7px;left:var(--position);width:3px;height:18px;background:var(--accent);transform:translateX(-50%)}
+.pin b{position:absolute;top:var(--offset);left:50%;transform:translateX(-50%);color:var(--accent);font-size:.74rem;white-space:nowrap}
+.pin[data-edge=left] b{transform:none}.pin[data-edge=right] b{transform:translateX(-100%)}
+.mark-pin{--accent:#9bbcff;--offset:-31px}.iso-pin{--accent:#ffca80;--offset:21px}.cross-pin{--accent:#65ead0;--offset:41px}.entry-pin{--accent:#c0cce0;--offset:-14px}
+.scale{display:flex;justify-content:space-between;font-size:.75rem;color:#a8b7cd}
+#pnl{margin-top:13px;font-weight:650}#summary{margin-top:7px;font-size:.9rem}
+details{margin-top:16px}summary{cursor:pointer;font-weight:650}details p{margin-top:8px}a{color:#9bbcff}
+#error{font-size:.9rem;margin-top:10px} [hidden]{display:none!important}
+@media(max-width:740px){.layout{grid-template-columns:1fr}main{padding-top:26px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Mô phỏng thanh lý</h1>
+<p class="intro">Kéo Mark Price để xem khi nào cùng một vị thế ETH chạm ngưỡng thanh lý ở Isolated và Cross.</p>
+<div class="layout">
+<section class="panel" aria-labelledby="settings">
+<h2 id="settings">Thiết lập vị thế</h2>
+<div class="inputs">
+<label>Chiều giao dịch<select id="side"><option value="1">Long</option><option value="-1">Short</option></select></label>
+<label>Đòn bẩy (×)<input id="leverage" type="number" min="1" max="125" step="any" value="10"></label>
+<label>Giá vào (USDT)<input id="entry" type="number" min="0.01" max="10000000" step="any" value="3000"></label>
+<label>Vị thế (ETH)<input id="quantity" type="number" min="0.000001" max="1000000" step="any" value="1"></label>
+<label>Ký quỹ duy trì (%)<input id="mmr" type="number" min="0" max="10" step="any" value="0.5"></label>
+<label>Vốn thêm cho Cross (USDT)<input id="extra" type="number" min="0" max="1000000000000" step="any" value="300"></label>
+</div>
+<div class="presets"><button type="button" id="long">Ví dụ Long</button><button type="button" id="short">Ví dụ Short</button></div>
+<p id="error" class="danger" role="status" hidden></p>
+</section>
+<div class="results" id="results">
+<section class="panel" aria-label="Mô phỏng Mark Price">
+<div class="mark"><label for="slider">Mark Price mô phỏng (USDT)</label><label><span>Nhập giá</span><input id="mark" type="number" min="0" max="1000000000000000000" step="any" value="3000"></label></div>
+<input id="slider" type="range" min="0" max="1000" step="1" value="500">
+<div class="chart" aria-hidden="true"><div class="rail">
+<span class="pin mark-pin" id="markPin"><b>Mark</b></span><span class="pin entry-pin" id="entryPin"><b>Giá vào</b></span>
+<span class="pin iso-pin" id="isoPin"><b>Isolated</b></span><span class="pin cross-pin" id="crossPin"><b>Cross</b></span>
+</div></div>
+<div class="scale"><span id="scaleMin"></span><span id="scaleMax"></span></div>
+<p id="pnl"></p><p id="summary" class="muted"></p>
+</section>
+<div class="cards">
+<section class="card iso"><h2>Isolated</h2><small>Ngưỡng thanh lý (USDT)</small><strong id="isoPrice" class="price"></strong><p id="isoState" class="status"></p><p id="isoCapital" class="muted"></p></section>
+<section class="card cross"><h2>Cross</h2><small>Ngưỡng thanh lý (USDT)</small><strong id="crossPrice" class="price"></strong><p id="crossState" class="status"></p><p id="crossCapital" class="muted"></p></section>
+</div>
+</div>
+</div>
+<details class="panel">
+<summary>Công thức và giả định</summary>
+<p>Mô hình học tập dùng một vị thế hợp đồng USDT tuyến tính, tỷ lệ ký quỹ duy trì cố định và vốn thêm chỉ cấp cho Cross. Phí, funding, bậc ký quỹ và các vị thế khác được bỏ qua. Sàn thực tế có thể tính ngưỡng khác, đặc biệt khi Cross có nhiều vị thế hoặc số dư thay đổi.</p>
+<p>Ký quỹ ban đầu = Giá vào × Số lượng ÷ Đòn bẩy. Lãi/lỗ = (Mark Price − Giá vào) × Số lượng × Chiều giao dịch (+1 Long, −1 Short). Ký quỹ duy trì = Mark Price × Số lượng × Tỷ lệ duy trì.</p>
+<p>Ngưỡng thanh lý là điểm vốn ký quỹ cộng lãi/lỗ bằng ký quỹ duy trì. Mỗi mức giá được đánh giá độc lập để anh có thể kéo qua lại và thử nhiều kịch bản.</p>
+<p><a href="https://www.bybit.com/en/help-center/article/UTA-Trading-Rules-Liquidation-Process">Tham khảo cách Bybit kích hoạt thanh lý</a></p>
+</details>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const format = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 6 });
+const number = value => format.format(value);
+const fields = ['side', 'leverage', 'entry', 'quantity', 'mmr', 'extra', 'mark'];
+const markInput = get('mark');
+const slider = get('slider');
+let chartMin = 0;
+let chartMax = 1;
+
+function calculate({side, leverage, entry, quantity, mmr, extra, mark}) {
+  const rate = mmr / 100;
+  const initial = entry * quantity / leverage;
+  const pnl = side * (mark - entry) * quantity || 0;
+  const maintenance = quantity * mark * rate;
+  function position(capital) {
+    const threshold = (side * entry - capital / quantity) / (side - rate);
+    const equity = capital + pnl;
+    const tolerance = Number.EPSILON * 8 * Math.max(capital, Math.abs(pnl), maintenance);
+    return {threshold, capital, equity, triggered: equity - maintenance <= tolerance};
+  }
+  return {pnl, maintenance, isolated: position(initial), cross: position(initial + extra)};
+}
+
+function pin(id, value) {
+  const element = get(id);
+  element.hidden = value < 0;
+  const percent = 100 * (value - chartMin) / (chartMax - chartMin);
+  element.style.setProperty('--position', percent + '%');
+  element.dataset.edge = percent < 8 ? 'left' : percent > 92 ? 'right' : '';
+}
+
+function renderCard(prefix, position) {
+  get(prefix + 'Price').textContent = position.threshold < 0 ? 'Không có ngưỡng ≥ 0' : number(position.threshold);
+  const state = get(prefix + 'State');
+  state.textContent = position.triggered ? 'Đã chạm ngưỡng thanh lý' : 'Chưa chạm ngưỡng';
+  state.className = 'status ' + (position.triggered ? 'danger' : 'clear');
+  get(prefix + 'Capital').textContent = 'Vốn ký quỹ ' + number(position.capital) + ' · Vốn sau lãi/lỗ ' + number(position.equity) + ' USDT';
+}
+
+function render(keepScale = false) {
+  const values = Object.fromEntries(fields.map(id => [id, Number(get(id).value)]));
+  const invalid = fields.find(id => get(id).value === '' || !get(id).validity.valid);
+  get('error').hidden = !invalid;
+  if (invalid) {
+    get('error').textContent = 'Vui lòng nhập giá trị hợp lệ vào ô đang chỉnh. Ví dụ đòn bẩy từ 1 đến 125 và tỷ lệ duy trì từ 0 đến 10%.';
+    slider.disabled = true;
+    get('results').style.opacity = '.55';
+    get('summary').textContent = 'Kết quả bên dưới là của bộ thông số hợp lệ trước đó.';
+    return;
+  }
+  slider.disabled = false;
+  get('results').style.opacity = '';
+  const {entry, mark, extra} = values;
+  const {pnl, maintenance, isolated, cross} = calculate(values);
+  if (!keepScale) {
+    const visiblePrices = [entry, mark, isolated.threshold, cross.threshold].filter(price => price >= 0);
+    const low = Math.min(...visiblePrices);
+    const high = Math.max(...visiblePrices);
+    const padding = Math.max(entry * .035, (high - low) * .12);
+    chartMin = Math.max(0, low - padding);
+    chartMax = high + padding;
+  }
+  slider.value = Math.round(1000 * (mark - chartMin) / (chartMax - chartMin));
+  slider.setAttribute('aria-valuetext', number(mark) + ' USDT');
+  get('scaleMin').textContent = number(chartMin);
+  get('scaleMax').textContent = number(chartMax) + ' USDT';
+  pin('entryPin', entry);
+  pin('markPin', mark);
+  pin('isoPin', isolated.threshold);
+  pin('crossPin', cross.threshold);
+  get('pnl').textContent = 'Lãi/lỗ chưa thực hiện ' + (pnl > 0 ? '+' : '') + number(pnl) + ' USDT';
+  get('summary').textContent = 'Ký quỹ duy trì ' + number(maintenance) + ' USDT. ' +
+    (extra ? 'Cross có thêm ' + number(extra) + ' USDT vốn có thể bị dùng để bù lỗ.' : 'Hai chế độ có cùng vốn ký quỹ trong kịch bản này.');
+  renderCard('iso', isolated);
+  renderCard('cross', cross);
+}
+
+fields.forEach(id => get(id).addEventListener('input', () => render()));
+slider.addEventListener('input', () => {
+  const price = chartMin + (chartMax - chartMin) * Number(slider.value) / 1000;
+  markInput.value = Number(price.toPrecision(12));
+  render(true);
+});
+function preset(side, mark) {
+  const values = {side, leverage:10, entry:3000, quantity:1, mmr:0.5, extra:300, mark};
+  for (const id of fields) get(id).value = values[id];
+  render();
+}
+get('long').addEventListener('click', () => preset(1, 2600));
+get('short').addEventListener('click', () => preset(-1, 3400));
+render();
+</script>
+</body>
+</html>
